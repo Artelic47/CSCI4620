@@ -2,206 +2,161 @@
 
 ## 1. Project Overview
 
-Pip-Girl Terminal is a computer graphics project inspired by the visual design of the Pip-Boy interface from the Fallout series.
+Pip-Girl Terminal is a computer graphics project inspired by the wearable Pip-Boy interface from the Fallout series.
 
-The project explores how a single graphical concept can be represented through different graphics techniques. The current prototype includes a 2D OpenGL rasterized interface and a CPU-based ray-traced 3D terminal scene, alongside plans for a more detailed Blender model.
+The project explores three-dimensional modeling and two different rendering approaches: CPU-based ray tracing and GPU-based rasterization. The 3D model was created in Blender and exported as an OBJ file for use by both rendering programs.
 
-The goal is to develop a more complete 3D Pip-Girl model and use it to explore the differences between modeling, rasterization, and ray tracing.
-
-This project builds on concepts and programming techniques developed throughout the semester, including previous Pac-Man, OBJ parsing, and Minecraft-style torch ray-tracing assignments.
+The goal is to demonstrate how the same geometric model can be loaded, processed, and displayed using different computer graphics techniques.
 
 ## 2. Project Structure
 
 ```text
 PipGirlTrial/
-│
 ├── README.md
-├── terminal_raster.cpp
+├── Makefile
+├── Mesh.h
+├── OBJLoader.h
+├── OBJLoader.cpp
 ├── terminal_ray.cpp
-│
-├── terminal_raster       # Compiled executable
-├── terminal_ray          # Compiled executable
-└── terminal_ray.ppm      # Generated ray-traced image
+├── terminal_ray_backup.cpp
+├── terminal_raster.cpp
+├── terminal_ray.ppm
+├── models/
+│   ├── PipGirlTerminal2.obj
+│   └── PipGirlTerminal2.mtl
+└── shaders/
+    ├── vertex.glsl
+    └── fragment.glsl
 ```
 
-The compiled executables and generated image are outputs rather than source files. Blender project and OBJ files should be added to this directory when ready for submission.
+## 3. Technologies
 
-## 3. Technologies and Graphics Concepts
+- Blender — 3D modeling and OBJ export
+- C++ — rendering programs and geometry processing
+- OpenGL — GPU rendering
+- GLFW — window and input management
+- GLAD — OpenGL function loading
+- GLSL — vertex and fragment shaders
+- OBJ/MTL — 3D geometry and material assignments
+- Make — build automation
 
-| Technology | Purpose |
-|---|---|
-| Blender | 3D modeling, materials, shading, and rendering |
-| C++ | Graphics programming and mathematical operations |
-| OpenGL | GPU-based rasterization |
-| GLUT | Window creation and application callbacks |
-| CPU Ray Tracing | Ray generation, geometric intersections, and lighting |
-| OBJ | 3D model exchange format planned for renderer integration |
+The GPU rasterizer uses the course-provided GLFW/GLAD dependency folder located at `../glfw-base/`.
 
-### Graphics Concepts
+## 4. 3D Model and OBJ Loader
 
-- **Modeling:** Constructing 3D objects using geometric primitives and mesh geometry.
-- **Coordinate Systems:** Representing object positions and camera directions in 2D and 3D space.
-- **Vector Mathematics:** Using vector addition, subtraction, normalization, dot products, and cross products.
-- **Rasterization:** Converting geometric primitives into pixels for display.
-- **Ray Tracing:** Casting rays through an image plane to calculate intersections with scene geometry.
-- **Lighting:** Using surface normals, ambient illumination, and diffuse lighting to calculate surface brightness.
-- **Projection:** Transforming coordinates into a view suitable for rendering.
+The Pip-Girl model was created in Blender and exported to OBJ format.
 
-## 4. Implementation
+The model contains:
+- 12,922 vertices
+- 21,769 triangles
+- Five material groups
 
-### 4.1 OpenGL Rasterization — `terminal_raster.cpp`
+The custom OBJ loader processes vertex positions, texture coordinates, normals, material assignments, and face definitions. Polygon faces are triangulated so they can be rendered as triangles.
 
-The rasterization program creates a 2D front-facing terminal interface using C++, OpenGL, and GLUT.
+The material groups include the cuff cushion, charcoal housing, screen-related components, and text.
 
-The scene includes:
-- A dark background.
-- A gray terminal body.
-- A black screen border.
-- A green terminal display.
-- Status messages and interface text.
-- Three physical-style buttons.
+The OBJ and MTL files provide geometry and material assignments. They do not automatically reproduce every Blender shader, texture, or animation.
 
-The program uses OpenGL drawing primitives and vertex coordinates to construct the interface.
+## 5. CPU Ray Tracer
 
-**Implementation details:**
-- `rectangle()` submits four vertices to create a quadrilateral.
-- `drawText()` displays text using GLUT bitmap fonts.
-- `display()` draws the terminal components.
-- `reshape()` updates the viewport and orthographic projection.
-- `glutSwapBuffers()` displays the completed frame using double buffering.
+`terminal_ray.cpp` implements a CPU-based ray tracer.
 
-The current implementation uses OpenGL's immediate-mode fixed-function pipeline. Custom programmable vertex and fragment shaders and 3D OBJ rendering remain future development goals.
+Implemented techniques include:
+- Ray generation from a camera viewpoint
+- Triangle intersection using the Möller–Trumbore algorithm
+- Bounding-sphere intersection as an optimization
+- Vector operations, including dot products, cross products, and normalization
+- Material-based color assignment
+- Ambient and diffuse lighting
+- PPM image output
 
-### 4.2 CPU Ray Tracing — `terminal_ray.cpp`
+The program loads the exported Pip-Girl OBJ model, processes its triangles, and generates `terminal_ray.ppm`.
 
-The ray tracer generates a 3D terminal scene and writes the rendered result to a PPM image.
+The current implementation demonstrates triangle-based ray tracing and lighting. It does not implement a complete reflection or cast-shadow system.
 
-Unlike rasterization, which processes geometric primitives for display, this program traces camera rays through individual image pixels and calculates their intersections with scene geometry.
+## 6. GPU Rasterizer
 
-**Implementation details:**
+`terminal_raster.cpp` implements a GPU-based rasterizer using OpenGL.
 
-1. **Vector mathematics:** A custom `Vec` structure represents 3D coordinates and supports vector operations.
-2. **Camera setup:** Forward, right, and up vectors establish the camera coordinate system.
-3. **Ray generation:** Each image pixel receives a corresponding camera ray.
-4. **Geometric intersections:** The program uses the slab method to test rays against axis-aligned bounding boxes (AABBs).
-5. **Surface normals:** Intersection calculations identify the surface orientation.
-6. **Lighting:** Ambient and diffuse illumination determine the final surface color.
-7. **Image output:** Pixel colors are written to a PPM image.
+Implemented techniques include:
+- GLFW window creation
+- GLAD OpenGL function loading
+- OBJ model loading
+- Triangle grouping by material
+- Vertex Array Objects (VAOs)
+- Vertex Buffer Objects (VBOs)
+- Vertex and fragment shader programs
+- Model, view, and projection transformations
+- Perspective projection
+- Depth testing
+- GPU triangle rendering using `glDrawArrays`
 
-The current scene contains two box-based objects: the main terminal body and its green display.
+The vertex shader applies the transformation matrices, while the fragment shader outputs the assigned material color.
 
-**Current limitations:** The prototype does not yet implement arbitrary triangle intersections, reflections, cast shadows, or Blender OBJ parsing.
+The current rasterizer uses flat material colors rather than reproducing the full Blender material and texture appearance.
 
-## 5. Blender Modeling and Rendering
+## 7. Building the Project
 
-Blender is intended to provide the primary 3D model for the final Pip-Girl project.
+Run the following commands from the `PipGirlTrial` directory.
 
-The Blender portion will be used to explore:
-
-- Object Mode and Edit Mode modeling.
-- Mesh geometry and object transformations.
-- Material creation and texture mapping.
-- Shader-based surface appearance.
-- EEVEE rasterized rendering.
-- Cycles ray-traced rendering.
-- Rigid-body animation.
-- Armatures and soft-body deformation, where applicable.
-
-The Blender model and its rendered results should be included in the project documentation when completed. The current C++ prototype does not yet consume the Blender model directly.
-
-## 6. Build and Run Instructions
-
-### OpenGL Rasterization
-
-Compile on macOS:
+Build both programs:
 
 ```bash
-g++ terminal_raster.cpp -o terminal_raster \
--framework OpenGL -framework GLUT \
--Wno-deprecated-declarations
+make
 ```
 
-Run:
+Force a complete rebuild:
 
 ```bash
-./terminal_raster
+make -B
 ```
 
-Expected result: A window displaying the 2D Pip-Girl terminal interface.
-
-### CPU Ray Tracing
-
-Compile:
-
-```bash
-g++ -std=c++11 terminal_ray.cpp -o terminal_ray
-```
-
-Run:
+Run the CPU ray tracer:
 
 ```bash
 ./terminal_ray
 ```
 
-Open the generated image:
+Run the GPU rasterizer:
 
 ```bash
-open terminal_ray.ppm
+./terminal_raster
 ```
 
-If necessary, convert the PPM image to PNG:
+Close the rasterizer window by pressing ESC.
+
+Remove generated executables and the PPM image:
 
 ```bash
-sips -s format png terminal_ray.ppm --out terminal_ray.png
-open terminal_ray.png
+make clean
 ```
 
-## 7. Current Development Status
+The GPU build requires the course-provided GLFW/GLAD dependencies in the sibling `glfw-base` directory.
 
-| Component | Current Status |
+## 8. Current Implementation Summary
+
+| Component | Implementation |
 |---|---|
-| 2D OpenGL terminal interface | Implemented |
-| OpenGL geometric primitives | Implemented |
-| Orthographic projection | Implemented |
-| CPU camera ray generation | Implemented |
-| AABB ray intersections | Implemented |
-| Surface normal calculations | Implemented |
-| Ambient and diffuse lighting | Implemented |
-| Blender 3D model | Separate development component |
-| Blender material and shader development | Further work needed |
-| EEVEE and Cycles rendered comparisons | Further work needed |
-| Rigid-body animation | Not demonstrated in this prototype |
-| Armature / soft-body rigging | Not demonstrated in this prototype |
-| Blender OBJ integration | Planned |
-| Triangle-based ray tracing | Planned |
-| Reflection and shadow calculations | Planned |
-| Programmable OpenGL shaders | Planned |
+| Blender model | Exported 3D OBJ model |
+| OBJ loader | Geometry and material parsing |
+| CPU ray tracer | Triangle intersections and diffuse lighting |
+| GPU rasterizer | OpenGL triangle rendering |
+| Vertex shader | Model, view, and projection transformations |
+| Fragment shader | Material color output |
+| Image output | PPM ray-traced image |
 
-## 8. Future Development
+## 9. Computer Graphics Concepts Demonstrated
 
-The next development goals are:
+This project applies several concepts from computer graphics:
 
-1. Refine the Blender model into a more detailed Pip-Girl design.
-2. Develop more detailed materials, textures, and lighting.
-3. Render the model using both EEVEE and Cycles.
-4. Explore rigid-body animation and model deformation.
-5. Export the Blender model as an OBJ file.
-6. Integrate OBJ parsing into the CPU ray tracer and OpenGL rasterizer.
-7. Expand the ray tracer to support triangle intersections, shadows, and reflections.
-8. Improve the rasterizer to support 3D geometry and additional shader programs.
-9. Compare the two rendering techniques using consistent geometry and camera positioning.
+- Three-dimensional geometry and mesh representation
+- Coordinate systems and transformations
+- Vector mathematics
+- Camera positioning and perspective projection
+- Ray-triangle intersection
+- Surface material assignment
+- Lighting calculations
+- GPU rendering pipelines
+- Vertex and fragment shader programming
 
-## 9. Learning Outcomes
-
-This project connects several major concepts covered in CSCI 4620.
-
-Through the prototype, I have practiced:
-- Constructing geometric objects and representing them mathematically.
-- Understanding the difference between rasterization and ray tracing.
-- Building a camera coordinate system using vector operations.
-- Calculating ray intersections with 3D geometry.
-- Understanding surface normals and basic lighting calculations.
-- Using OpenGL and GLUT to create and display geometric scenes.
-- Organizing separate rendering approaches within one larger graphics project.
-
-The project is an opportunity to combine techniques from earlier assignments into a more cohesive graphics application while continuing to develop my understanding of 3D modeling, rendering, and animation.
+The project demonstrates two approaches to rendering the same 3D model: calculating ray intersections on the CPU and processing triangles through the GPU rasterization pipeline.

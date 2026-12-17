@@ -2,6 +2,7 @@
 #define MESH_H
 
 #include <vector>
+#include <string>
 
 // Stores a 2D texture coordinate
 struct Vec2{
@@ -23,6 +24,7 @@ struct FaceVertex {
 // Every triangle has three corners
 struct Triangle {
     FaceVertex corners[3];
+    std::string material;
 };
 
 // Stores all geometry imported from an OBJ file

@@ -1,5 +1,4 @@
 #include "OBJLoader.h"
-
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -20,7 +19,7 @@ int convertIndex(int index, int size) {
 FaceVertex readFaceVertex(const std::string& text, const Mesh& mesh) {
     FaceVertex vertex = {-1, -1, -1};
 
-    std:stringstream stream(text);
+    std::stringstream stream(text);
     std::string part;
 
     if (std::getline(stream, part, '/') && !part.empty())
@@ -49,15 +48,17 @@ bool loadOBJ(const std::string& filename, Mesh& mesh) {
 
     std::string line;
 
+    std::string currentMaterial = "default";
+
     // Read the OBJ file one line at a time
     while (std::getline(file, line)) {
         std::stringstream stream(line);
-        std:string type;
+        std::string type;
 
         stream >> type; 
 
         if (type == "v") {
-            Vec3 postion;
+            Vec3 position;
             stream >> position.x >> position.y >> position.z;
             mesh.positions.push_back(position);
         }
@@ -71,6 +72,9 @@ bool loadOBJ(const std::string& filename, Mesh& mesh) {
             stream >> normal.x >> normal.y >> normal.z;
             mesh.normals.push_back(normal);
         }
+        else if (type == "usemtl") {
+            stream >> currentMaterial;
+        }
         else if (type == "f") {
             std::vector<FaceVertex> face;
             std::string corner;
@@ -81,12 +85,14 @@ bool loadOBJ(const std::string& filename, Mesh& mesh) {
             }
 
             // Convert the face into triangles using a triangle fan
-            for (int i = 1; i + 1 < face.size(); i++) {
+            for (size_t i = 1; i + 1 < face.size(); i++) {
                 Triangle triangle;
 
                 triangle.corners[0] = face[0];
                 triangle.corners[1] = face[i];
                 triangle.corners[2] = face[i + 1];
+
+                triangle.material = currentMaterial;
 
                 mesh.triangles.push_back(triangle);
             }
