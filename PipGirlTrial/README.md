@@ -17,7 +17,6 @@ The project applies concepts from computer graphics, including vector mathematic
 
 ```text
 PipGirlTrial/
-│
 ├── README.md
 ├── Makefile
 ├── Mesh.h
@@ -183,7 +182,7 @@ The fragment shader outputs the color assigned to the current material group.
 ### Running the Rasterizer
 
 ```bash
-./terminal_raster
+make -B
 ```
 
 The application opens an OpenGL window. Press ESC to close it.
@@ -254,7 +253,7 @@ The OBJ file used by the C++ programs represents exported geometry and material 
 
 ## 9. Current Development Status
 
-| Component | Current Status |
+| Component | Implementation |
 |---|---|
 | Blender OBJ export | Implemented |
 | Shared OBJ loader | Implemented |

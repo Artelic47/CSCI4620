@@ -1,176 +1,347 @@
 /*
-* Pip Girl Terminal - Ray Tracing
-* Creates a simple 3D terminal using boxes and camera rays
-* Reuses vector math, ray intersections, and lighting-
-* concepts from my Minecraft-esque torch project
+* Pip Girl Terminal - CPU Ray Tracer
+* Loads a Blender OBJ model and renders its triangles using camera rays.
+* Uses vector math, ray-triangle intersection, material colors, and diffuse lighting.
 */
 
-#include <iostream> // allows printing to terminal
-#include <fstream> // allows writing rendered image to file
-#include <cmath> // provides mathematical functions such as sqrt() and fabs()
-#include <algorithm> // provides min(), max(), swap()
-using namespace std; // allows standard library names without std::
+#include <iostream>
+#include <fstream>
+#include <cmath>
+#include <algorithm>
+#include <vector>
+#include <string>
+#include "OBJLoader.h"
 
-const int WIDTH = 500; // image is 500 pixels in width
-const int HEIGHT = 400; // image is 400 pixels in height
+using namespace std;
 
-// simple 3D vector using (x, y, z)
-struct Vec{ // adds two vectors together
+const int WIDTH = 1280;
+const int HEIGHT = 960;
+
+// Simple 3D vector using (x, y, z)
+struct Vec {
     double x, y, z;
 
-    Vec operator+(Vec b) const{ // adds each matching coordinate
-        return {x+b.x, y+b.y, z+b.z};
+    Vec operator+(Vec b) const {
+        return {x + b.x, y + b.y, z + b.z};
     }
 
-    Vec operator-(Vec b) const{ // subtracts one vector from another
-        return {x-b.x, y-b.y, z-b.z};
+    Vec operator-(Vec b) const {
+        return {x - b.x, y - b.y, z - b.z};
     }
 
-    Vec operator*(double s) const{ // Multiples a vector by scalar
-        return {x*s, y*s, z*s}; // Scales all three coordinates
+    Vec operator*(double s) const {
+        return {x * s, y * s, z * s};
     }
 };
 
-double dot(Vec a, Vec b) { // calculates the dot product of two vectors
-    return a.x*b.x + a.y*b.y + a.z*b.z; // multiplies matching components and adds the results
+// Stores a triangle after conversion to ray-tracer coordinates
+struct RenderTriangle {
+    Vec a, b, c;
+    string material;
+};
+
+// Calculates the dot product of two vectors
+double dot(Vec a, Vec b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
-Vec cross(Vec a, Vec b) { // calculates the cross product of two vectors
-    return { // returns a vector perpendicular to both inputs
-        a.y*b.z - a.z*b.y,
-        a.z*b.x - a.x*b.z,
-        a.x*b.y - a.y*b.x
+// Calculates the cross product of two vectors
+Vec cross(Vec a, Vec b) {
+    return {
+        a.y * b.z - a.z * b.y,
+        a.z * b.x - a.x * b.z,
+        a.x * b.y - a.y * b.x
     };
 }
 
-Vec normalize(Vec v){ // changes a nonzero vector to have a length of one
-    double length = sqrt(dot(v, v)); // finds the vector's length using the dot product
-    return v * (1.0 / length); // divides the vector by its length
+// Changes a nonzero vector to have a length of one
+Vec normalize(Vec v) {
+    double length = sqrt(dot(v, v));
+
+    if (length == 0)
+        return {0, 0, 0};
+
+    return v * (1.0 / length);
 }
 
-// box has min corner, max corner, and RGB color
-struct Box {
-    Vec min, max, color;
-};
-
-Box objects[] = { // Creates the objects in the scene
-    // Main gray body of terminal
-    {{-2, -0.5, -1.5}, {2, 0.5, 1.5}, {0.30, 0.33, 0.32}},
-
-    // Green screen (in front of body)
-    {{-1.6, -0.61, -0.2}, {1.6, -0.51, 1.1}, {0.03, 0.90, 0.12}},
-};
-
-const int COUNT = sizeof(objects) / sizeof(objects[0]); //counts number of boxes automatically
-
-// checks if a ray intersects a box
-// distance and normal are updated when an intersection occurs
-bool intersect(Vec origin, Vec direction, Box box, double &distance, Vec &normal) {
-    double nearT = -1e30; // starts with a very small entry distance
-    double farT = 1e30; // starts with a very large exit distance
-    Vec nearNormal = {0,0,0}; // stores the normal of the closest entry face
-
-    for (int axis = 0; axis < 3; axis++) { // checks all three coordinate axes
-        double o = axis == 0 ? origin.x: axis == 1 ? origin.y : origin.z; // gets ray origin coordinate for current axis
-
-        double d = axis == 0 ? direction.x: axis == 1 ? direction.y: direction.z; // gets ray direction for current axis
-
-        double low = axis == 0 ? box.min.x : axis == 1 ? box.min.y : box.min.z; // gets box's minimum boundary on this axis
-
-        double high = axis == 0 ? box.max.x : axis == 1 ? box.max.y : box.max.z; // gets the box's maximum boundary on this axis
-
-        if (fabs(d) < 0.000001) { // checks if ray is nearly parallel to this axis
-            if (o < low || o > high) return false; // rejects a parallel ray outside the box's boundaries
-            continue; // skips division by a nearly zero value
-        }
-
-        double t1 = (low-o)/d; // finds ray distance to minimum boundary
-        double t2 = (high-o)/d; // finds ray distance to maximum boundary
-
-        Vec n = {0,0,0}; // creates a temporary surface normal
-        if (axis == 0) n.x = -1; // sets the initial normal for the X face
-        if (axis == 1) n.y = -1; // sets the initial normal for the Y face
-        if (axis == 2) n.z = -1; // sets the initial normal for the Z face
-
-        if (t1 > t2) { // checks if the intersection distances are reversed
-            swap(t1,t2); // puts the closer intersection first
-            n = n * -1; // reverses the normal to match the entry face
-        }
-
-        if (t1 > nearT) { // checks whether this is the latest entry boundary
-            nearT = t1; // updates the entry distance
-            nearNormal = n; // saves the matching surface normal
-        }
-
-        farT = min(farT, t2); // keeps the earliest exit distance
-        if (nearT > farT) return false; // rejects the ray if entry occurs after exit
-    }
-    // rejects hits behind or too close to the ray origin
-    // this verion assumes the camera starts outside the boxes
-    if (nearT <= 0.0001) return false;
-
-    distance = nearT; // stores the calculated hit distance
-    normal = nearNormal; // stores the surface normal at the hit
-    return true; // reports a successful intersection
+// Converts an imported Blender position into a ray-tracer vector
+Vec getPosition(const Mesh& mesh, int index) {
+    Vec3 p = mesh.positions[index];
+    return {p.x, p.y, p.z};
 }
 
-int main() { // program starts here
-    ofstream image("terminal_ray.ppm"); // creates the output image file
-    if (!image) { // checks whether the file opened correctly
-        cerr << "Could not create output file.\n"; // prints an error if the file cannot be created
-        return 1; // ends program with an error status
+// Checks whether a ray hits one triangle
+bool intersectTriangle(
+    Vec origin, Vec direction,
+    Vec a, Vec b, Vec c,
+    double& distance, Vec& normal
+) {
+    const double epsilon = 0.000001;
+
+    Vec edge1 = b - a;
+    Vec edge2 = c - a;
+
+    Vec h = cross(direction, edge2);
+    double determinant = dot(edge1, h);
+
+    // The ray is parallel to the triangle
+    if (fabs(determinant) < epsilon)
+        return false;
+
+    double inverse = 1.0 / determinant;
+
+    Vec s = origin - a;
+    double u = inverse * dot(s, h);
+
+    if (u < 0.0 || u > 1.0)
+        return false;
+
+    Vec q = cross(s, edge1);
+    double v = inverse * dot(direction, q);
+
+    if (v < 0.0 || u + v > 1.0)
+        return false;
+
+    double t = inverse * dot(edge2, q);
+
+    // Ignore intersections behind the camera
+    if (t <= epsilon)
+        return false;
+
+    distance = t;
+
+    // Calculate the triangle's surface normal
+    normal = normalize(cross(edge1, edge2));
+
+    // Make the normal face the camera ray
+    if (dot(normal, direction) > 0)
+        normal = normal * -1;
+
+    return true;
+}
+
+// Checks whether a ray intersects a sphere around the model
+bool intersectSphere(Vec origin, Vec direction, double radius) {
+    double b = dot(origin, direction);
+    double c = dot(origin, origin) - radius * radius;
+
+    double discriminant = b * b - c;
+
+    if (discriminant < 0)
+        return false;
+
+    double farDistance = -b + sqrt(discriminant);
+
+    return farDistance > 0.000001;
+}
+
+// Returns a color based on the Blender material name
+Vec getMaterialColor(const string& material) {
+
+    if (material == "MAT_Cuff_Cushion")
+        return {0.175, 0.056, 0.013};
+
+    if (material == "MAT_Housing_Charcoal")
+        return {0.175, 0.175, 0.175};
+
+    if (material == "Material.001")
+        return {0.008, 0.004, 0.012};
+
+    if (material == "Material.007")
+        return {0.025, 0.85, 0.008};
+
+    if (material == "text2")
+        return {0.95, 0.98, 1.0};
+
+    // Default color for unrecognized materials
+    return {0.30, 0.34, 0.32};
+}
+
+int main(int argc, char** argv) {
+
+    // Load the Blender OBJ model
+    string filename = "models/PipGirlTerminal2.obj";
+
+    if (argc > 1)
+        filename = argv[1];
+
+    Mesh mesh;
+
+    if (!loadOBJ(filename, mesh))
+        return 1;
+
+    // Find the smallest and largest vertex coordinates
+    Vec minimum = getPosition(mesh, 0);
+    Vec maximum = minimum;
+
+    for (int i = 1; i < (int)mesh.positions.size(); i++) {
+        Vec p = getPosition(mesh, i);
+
+        minimum.x = min(minimum.x, p.x);
+        minimum.y = min(minimum.y, p.y);
+        minimum.z = min(minimum.z, p.z);
+
+        maximum.x = max(maximum.x, p.x);
+        maximum.y = max(maximum.y, p.y);
+        maximum.z = max(maximum.z, p.z);
     }
 
-    image << "P3\n" << WIDTH << " " << HEIGHT << "\n255\n"; // writes PPM image header and dimensions
+    // Calculate the center and scale of the model
+    Vec center = (minimum + maximum) * 0.5;
 
-    // Camera looking toward terminal
-    Vec camera = {4,-8,3}; // positions camera in 3D space
-    Vec forward = normalize(Vec{0,0,0} - camera); // calculates the direction from the camera toward the origin
-    Vec right = normalize(cross(forward, {0,0,1})); // calculates the camera's horizontal direction
-    Vec up = cross(right, forward);  // calculates the camera's vertical direction
+    double largest = max(
+        maximum.x - minimum.x,
+        max(maximum.y - minimum.y, maximum.z - minimum.z)
+    );
 
-    Vec light = normalize({-0.5, -1, 1}); // creates a normalized directional light vector
+    if (largest <= 0) {
+        cerr << "Invalid model dimensions.\n";
+        return 1;
+    }
 
-    // casting one ray through each pixel
-    for (int y = 0; y < HEIGHT; y++) { // loops through each image row
-        for (int x = 0; x < WIDTH; x++) { // loops through each pixel in the row
-            double u = (2.0*x/WIDTH-1.0)*1.5; // calculates the horizontal camera-plane position
-            double v = (1.0-2.0*y/HEIGHT)*1.2;   // calculates the vertical camera-plane position
+    double scale = 4.0 / largest;
 
-            Vec direction = normalize( // calculates a normalized ray direction for this pixel
-                forward + right*u + up*v
+    // Convert every OBJ triangle into ray-tracer coordinates once
+    vector<RenderTriangle> triangles;
+    double modelRadius = 0;
+
+    for (int i = 0; i < (int)mesh.triangles.size(); i++) {
+        Triangle triangle = mesh.triangles[i];
+
+        RenderTriangle converted;
+
+        converted.a =
+            (getPosition(mesh, triangle.corners[0].position) - center) * scale;
+
+        converted.b =
+            (getPosition(mesh, triangle.corners[1].position) - center) * scale;
+
+        converted.c =
+            (getPosition(mesh, triangle.corners[2].position) - center) * scale;
+
+        converted.material = triangle.material;
+
+        // Find the farthest vertex from the model center
+        modelRadius = max(
+            modelRadius,
+            sqrt(dot(converted.a, converted.a))
+        );
+
+        modelRadius = max(
+            modelRadius,
+            sqrt(dot(converted.b, converted.b))
+        );
+
+        modelRadius = max(
+            modelRadius,
+            sqrt(dot(converted.c, converted.c))
+        );
+
+        triangles.push_back(converted);
+    }
+
+    // Add a small margin around the model
+    modelRadius += 0.01;
+
+    // Create the output image
+    ofstream image("terminal_ray.ppm");
+
+    if (!image) {
+        cerr << "Could not create output image.\n";
+        return 1;
+    }
+
+    image << "P3\n" << WIDTH << " " << HEIGHT << "\n255\n";
+
+    // Camera looking toward the terminal
+    Vec target = {0, 0, 0};
+    Vec camera = {0, 0, 9};
+
+    Vec forward = normalize(target - camera);
+    Vec right = normalize(cross(forward, {0, 1, 0}));
+    Vec up = cross(right, forward);
+
+    // Direction of the light source
+    Vec light = normalize({-0.5, -1, 1});
+
+    // Cast one ray through every pixel
+    for (int y = 0; y < HEIGHT; y++) {
+
+        for (int x = 0; x < WIDTH; x++) {
+
+            // Calculate the pixel's position on the camera plane
+            double u = (2.0 * x / WIDTH - 1.0) * 0.78;
+            double v = (1.0 - 2.0 * y / HEIGHT) * 0.624;
+
+            // Calculate the direction of this pixel's camera ray
+            Vec direction = normalize(
+                forward + right * u + up * v
             );
 
-            double closest = 1e30; // starts with a very large closest-hit distance
-            Vec color = {0.04, 0.06, 0.05}; // sets default background color
+            // Set the background color
+            Vec color = {0.025, 0.035, 0.03};
 
-            // closest box hit
-            for (int i = 0; i < COUNT; i++) { // checks every box in scene
-                double t; // stores the distance possible to hit
-                Vec normal; // stores the normal of a possible hit
+            double closest = 1e30;
 
-                // accepts an intersection only if it is closer
-                if (intersect(camera,direction,objects[i],t,normal) && t < closest) {
-                    closest = t; // updates closest hit distance
+            // Skip triangle tests when the ray misses the model
+            if (intersectSphere(camera, direction, modelRadius)) {
 
-                    // Simple diffuse lighting
-                    double brightness = max(0.0,dot(normal,light)); // calculates how directly the surface faces the light
-                    brightness = 0.25 + 0.75*brightness; // adds ambient brightness and scales diffuse lighting
+                // Find the closest triangle hit by this camera ray
+                for (int i = 0; i < (int)triangles.size(); i++) {
 
-                    color = objects[i].color * brightness; // applys lighting to the object's RBG color
+                    const RenderTriangle& triangle = triangles[i];
+
+                    double distance;
+                    Vec normal;
+
+                    if (intersectTriangle(
+                        camera,
+                        direction,
+                        triangle.a,
+                        triangle.b,
+                        triangle.c,
+                        distance,
+                        normal
+                    ) && distance < closest) {
+
+                        closest = distance;
+
+                        // Get the color assigned to the Blender material
+                        Vec baseColor = getMaterialColor(triangle.material);
+
+                        // Calculate diffuse lighting
+                        double brightness = max(0.0, dot(normal, light));
+
+                        // Add ambient lighting
+                        brightness = 0.30 + 0.70 * brightness;
+
+                        color = baseColor * brightness;
+
+                        // Keep the green display bright and readable
+                        if (triangle.material == "Material.007")
+                            color = {0.025, 0.85, 0.015};
+
+                        // Make the terminal lettering bright
+                        if (triangle.material == "text2")
+                            color = {1.0, 1.0, 0.85};
+                    }
                 }
             }
 
-            // Convert RBG values to 0-255
-            int r = int(min(1.0,color.x)*255); // converts red value to 0-255 range
-            int g = int(min(1.0,color.y)*255); // converts green value to 0-255 range
-            int b = int(min(1.0,color.z)*255); // converts blue value to 0-255 range
+            // Convert color values to the 0-255 range
+            int r = int(max(0.0, min(1.0, color.x)) * 255);
+            int g = int(max(0.0, min(1.0, color.y)) * 255);
+            int b = int(max(0.0, min(1.0, color.z)) * 255);
 
-            image << r << " " << g << " " << b << "\n"; // writes the pixel's RBG values into the PPM file
+            // Write the pixel into the PPM image
+            image << r << " " << g << " " << b << "\n";
         }
     }
 
-    image.close(); // closes finished image file
-    cout << "Created terminal_ray.ppm\n"; // prints confirmation that the image was created
-    return 0; // ends program successfully
+    image.close();
+
+    cout << "Created terminal_ray.ppm from " << filename << endl;
+    cout << "Rendered triangles: " << triangles.size() << endl;
+
+    return 0;
 }
